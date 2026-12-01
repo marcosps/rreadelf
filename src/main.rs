@@ -22,17 +22,17 @@ struct ElfHeader {
     e_version: u32,
     /// 64bit specific. FIXME: adapt to 32bit later
     /// entry point for process start
-    e_entry: [u8; 8],
+    e_entry: u64,
     /// start of the program header table
-    e_phoff: [u8; 8],
+    e_phoff: u64,
     /// start of the section header table
-    e_shoff: [u8; 8],
+    e_shoff: u64,
     /// agnostic code, can be used for both 32 and 64 bit
     /// depends of the target architecture
     e_flags: u32,
-    /// Size of this section header
+    /// Size of this header
     e_ehsize: u16,
-    /// size of the program heaer table entry
+    /// size of the program header table entry
     e_phentsize: u16,
     /// number of entries in the program header table
     e_phnum: u16,
@@ -81,6 +81,18 @@ impl ElfHeader {
         }
     }
 
+    fn get_u64(is_le: bool, data: &[u8]) -> u64 {
+        let bytes: [u8; 8] = data
+            .try_into()
+            .expect("Expected a 4 bytes slide to convert");
+
+        if is_le {
+            u64::from_le_bytes(bytes)
+        } else {
+            u64::from_be_bytes(bytes)
+        }
+    }
+
     fn from(data: &[u8]) -> Self {
         let mut ident: [u8; 16] = [0u8; 16];
         ident.copy_from_slice(&data[..0x10]);
@@ -95,18 +107,9 @@ impl ElfHeader {
             e_type: Self::get_u16(is_le, &data[0x10..0x12]),
             e_machine: Self::get_u16(is_le, &data[0x12..0x14]),
             e_version: Self::get_u32(is_le, &data[0x14..0x18]),
-            e_entry: [
-                data[0x18], data[0x19], data[0x1A], data[0x1B], data[0x1C], data[0x1D], data[0x1E],
-                data[0x1F],
-            ],
-            e_phoff: [
-                data[0x20], data[0x21], data[0x22], data[0x23], data[0x24], data[0x25], data[0x26],
-                data[0x27],
-            ],
-            e_shoff: [
-                data[0x28], data[0x29], data[0x2A], data[0x2B], data[0x2C], data[0x2D], data[0x2E],
-                data[0x2F],
-            ],
+            e_entry: Self::get_u64(is_le, &data[0x18..0x20]),
+            e_phoff: Self::get_u64(is_le, &data[0x20..0x28]),
+            e_shoff: Self::get_u64(is_le, &data[0x28..0x30]),
             e_flags: Self::get_u32(is_le, &data[0x30..0x34]),
             e_ehsize: Self::get_u16(is_le, &data[0x34..0x36]),
             e_phentsize: Self::get_u16(is_le, &data[0x36..0x38]),
@@ -128,8 +131,22 @@ impl ElfHeader {
                 "big"
             }
         );
+        println!("Size of this ELF header: {}", self.e_ehsize);
+        println!("Program start offset: {}", self.e_entry);
+        println!("Size of a program header: {:#x}", self.e_phentsize);
+        println!("Offset of program headers: {:#x}", self.e_phoff);
         println!("Number of program headers: {}", self.e_phnum);
+        println!("Size of a section header: {:#x}", self.e_shentsize);
+        println!("Offset of section headers: {:#x}", self.e_shoff);
         println!("Number of section headers: {}", self.e_shnum);
+        println!("Object type: {:#x}", self.e_type);
+        println!("ISA: {:#x}", self.e_machine);
+        println!("Version: {:#x}", self.e_version);
+        println!("Flags: {:#x}", self.e_flags);
+        println!(
+            "Section header table index entry to section names: {:#x}",
+            self.e_shstrndx
+        );
     }
 }
 
