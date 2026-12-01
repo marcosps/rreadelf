@@ -17,9 +17,9 @@ struct ElfHeader {
     /// identifies the object file type
     e_type: u16,
     /// machine type, like AMD, Motorola, etc
-    e_machine: [u8; 2],
+    e_machine: u16,
     /// should be set to 1, the original version of ELF
-    e_version: [u8; 4],
+    e_version: u32,
     /// 64bit specific. FIXME: adapt to 32bit later
     /// entry point for process start
     e_entry: [u8; 8],
@@ -83,18 +83,18 @@ impl ElfHeader {
 
     fn from(data: &[u8]) -> Self {
         let mut ident: [u8; 16] = [0u8; 16];
-        ident.copy_from_slice(&data[..=0xF]);
+        ident.copy_from_slice(&data[..0x10]);
 
         // Checking the field in ident to verify if the binary is little endian
         // or big endian
         let is_le: bool = ident[0x05] == 1;
 
         // Copied the by offsets following the spec
-        let obj = Self {
+        Self {
             e_ident: ident,
             e_type: Self::get_u16(is_le, &data[0x10..0x12]),
-            e_machine: [data[0x12], data[0x13]],
-            e_version: [data[0x14], data[0x15], data[0x16], data[0x17]],
+            e_machine: Self::get_u16(is_le, &data[0x12..0x14]),
+            e_version: Self::get_u32(is_le, &data[0x14..0x18]),
             e_entry: [
                 data[0x18], data[0x19], data[0x1A], data[0x1B], data[0x1C], data[0x1D], data[0x1E],
                 data[0x1F],
@@ -107,24 +107,14 @@ impl ElfHeader {
                 data[0x28], data[0x29], data[0x2A], data[0x2B], data[0x2C], data[0x2D], data[0x2E],
                 data[0x2F],
             ],
-            e_flags: 0,
-            e_ehsize: 0,
-            e_phentsize: 0,
-            e_phnum: 0,
-            e_shentsize: 0,
-            e_shnum: 0,
-            e_shstrndx: 0,
-        };
-
-        obj.e_flags = obj.get_u32(&[data[0x30], data[0x31], data[0x32], data[0x33]]);
-        obj.e_ehsize = obj.get_u16(&[data[0x34], data[0x35]]);
-        obj.e_phentsize = obj.get_u16(&[data[0x36], data[0x37]]);
-        obj.e_phnum = obj.get_u16(&[data[0x38], data[0x39]]);
-        obj.e_shentsize = obj.get_u16(&[data[0x3A], data[0x3B]]);
-        obj.e_shnum = obj.get_u16(&[data[0x3C], data[0x3D]]);
-        obj.e_shstrndx = obj.get_u16(&[data[0x3E], data[0x3F]]);
-
-        obj
+            e_flags: Self::get_u32(is_le, &data[0x30..0x34]),
+            e_ehsize: Self::get_u16(is_le, &data[0x34..0x36]),
+            e_phentsize: Self::get_u16(is_le, &data[0x36..0x38]),
+            e_phnum: Self::get_u16(is_le, &data[0x38..0x3A]),
+            e_shentsize: Self::get_u16(is_le, &data[0x3A..0x3C]),
+            e_shnum: Self::get_u16(is_le, &data[0x3C..0x3E]),
+            e_shstrndx: Self::get_u16(is_le, &data[0x3E..0x40]),
+        }
     }
 
     fn print_info(&self) {
