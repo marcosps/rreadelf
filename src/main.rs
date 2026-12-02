@@ -120,6 +120,25 @@ impl ElfHeader {
         }
     }
 
+    fn e_type(&self) -> String {
+        match self.e_type {
+            0x00 => "ET_NONE".to_string(),
+            0x01 => "ET_REL".to_string(),
+            0x02 => "ET_EXEC".to_string(),
+            0x03 => "ET_DYN (Position-Independent Executable file)".to_string(),
+            0x04 => "ET_CORE".to_string(),
+            0xFE00..=0xFEFF => {
+                if self.e_type == 0xff20 {
+                    "Livepatch (OS specific)".to_string()
+                } else {
+                    "ET_LOOS..ET_HIOS (OS specific)".to_string()
+                }
+            }
+            0xFF00..=0xFFFF => "ER_LOPROC..ET_HIPROC".to_string(),
+            other => format!("UNKNOWN ({other:#x})"),
+        }
+    }
+
     fn print_info(&self) {
         println!("ELF file: first bytes {:02x?}", &self.e_ident[0..3]);
         println!("{}bit", if self.is_64bit() { "64" } else { "32" });
@@ -131,6 +150,7 @@ impl ElfHeader {
                 "big"
             }
         );
+        println!("Object type: {} ({:#x})", self.e_type(), self.e_type);
         println!("Size of this ELF header: {}", self.e_ehsize);
         println!("Program start offset: {}", self.e_entry);
         println!("Size of a program header: {:#x}", self.e_phentsize);
@@ -139,7 +159,6 @@ impl ElfHeader {
         println!("Size of a section header: {:#x}", self.e_shentsize);
         println!("Offset of section headers: {:#x}", self.e_shoff);
         println!("Number of section headers: {}", self.e_shnum);
-        println!("Object type: {:#x}", self.e_type);
         println!("ISA: {:#x}", self.e_machine);
         println!("Version: {:#x}", self.e_version);
         println!("Flags: {:#x}", self.e_flags);
