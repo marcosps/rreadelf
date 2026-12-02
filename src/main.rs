@@ -5,7 +5,7 @@ use std::process::ExitCode;
 // FIXME: implement a Macro or other thing in the first part of this struct,
 // so this can be used as base for other 32 and 64 structs
 // FIXME: add support for 32bit structs
-struct ElfHeader {
+struct ElfHeader64 {
     /// Fields of ident contain the identification of the ELF file
     /// magic [0..3]: magic number
     /// class [4]: 32 or 64 bit
@@ -78,7 +78,7 @@ fn get_u64(is_le: bool, data: &[u8]) -> u64 {
     }
 }
 
-impl ElfHeader {
+impl ElfHeader64 {
     fn is_valid(&self) -> bool {
         self.e_ident[0] == 0x7f
             && self.e_ident[1] == 0x45
@@ -248,7 +248,7 @@ struct SectionHeaders {
 impl SectionHeaders {
     /// This method takes a slice to all the section headers, and calls
     /// SectionHeader::from for each section entry using the offsets
-    fn from(hdr: &ElfHeader, data: &[u8]) -> Self {
+    fn from(hdr: &ElfHeader64, data: &[u8]) -> Self {
         let mut hdrs: Vec<SectionHeader> = vec![];
         let mut cur_sec = 0;
         let mut sec_desc_idx = 0;
@@ -299,7 +299,7 @@ fn main() -> ExitCode {
     };
 
     println!("Parsing file {file_path}");
-    let header = ElfHeader::from(&data);
+    let header = ElfHeader64::from(&data);
 
     if !header.is_valid() {
         println!("This is not an ELF file");
