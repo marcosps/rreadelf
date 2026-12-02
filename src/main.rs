@@ -1,3 +1,4 @@
+use std::env;
 use std::fs;
 use std::process::ExitCode;
 
@@ -170,15 +171,24 @@ impl ElfHeader {
 }
 
 fn main() -> ExitCode {
-    // FIXME: Receive the path from argv
-    let data: Vec<u8> = match fs::read("/home/mpdesouza/ls") {
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() == 1 {
+        println!("Usage: {} <path/to/file>", &args[0]);
+        println!("Expected a path as argument. Aborting");
+        return ExitCode::FAILURE;
+    }
+
+    let file_path = &args[1];
+    let data: Vec<u8> = match fs::read(file_path) {
         Ok(fdata) => fdata,
         Err(_) => {
-            println!("Count not read file the ELF file");
+            println!("Count not read file the ELF file {file_path}");
             return ExitCode::FAILURE;
         }
     };
 
+    println!("Parsing file {file_path}");
     let header = ElfHeader::from(&data);
 
     if !header.is_valid() {
