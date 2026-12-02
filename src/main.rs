@@ -45,6 +45,39 @@ struct ElfHeader {
     e_shstrndx: u16,
 }
 
+fn get_u16(is_little_endian: bool, data: &[u8]) -> u16 {
+    let bytes: [u8; 2] = data.try_into().expect("Expected a 2 byte slice to convert");
+    if is_little_endian {
+        u16::from_le_bytes(bytes)
+    } else {
+        u16::from_be_bytes(bytes)
+    }
+}
+
+fn get_u32(is_little_endian: bool, data: &[u8]) -> u32 {
+    let bytes: [u8; 4] = data
+        .try_into()
+        .expect("Expected a 4 bytes slice to convert");
+
+    if is_little_endian {
+        u32::from_le_bytes(bytes)
+    } else {
+        u32::from_be_bytes(bytes)
+    }
+}
+
+fn get_u64(is_le: bool, data: &[u8]) -> u64 {
+    let bytes: [u8; 8] = data
+        .try_into()
+        .expect("Expected a 4 bytes slide to convert");
+
+    if is_le {
+        u64::from_le_bytes(bytes)
+    } else {
+        u64::from_be_bytes(bytes)
+    }
+}
+
 impl ElfHeader {
     fn is_valid(&self) -> bool {
         self.e_ident[0] == 0x7f
@@ -61,39 +94,6 @@ impl ElfHeader {
         self.e_ident[5] == 1
     }
 
-    fn get_u16(is_little_endian: bool, data: &[u8]) -> u16 {
-        let bytes: [u8; 2] = data.try_into().expect("Expected a 2 byte slice to convert");
-        if is_little_endian {
-            u16::from_le_bytes(bytes)
-        } else {
-            u16::from_be_bytes(bytes)
-        }
-    }
-
-    fn get_u32(is_little_endian: bool, data: &[u8]) -> u32 {
-        let bytes: [u8; 4] = data
-            .try_into()
-            .expect("Expected a 4 bytes slice to convert");
-
-        if is_little_endian {
-            u32::from_le_bytes(bytes)
-        } else {
-            u32::from_be_bytes(bytes)
-        }
-    }
-
-    fn get_u64(is_le: bool, data: &[u8]) -> u64 {
-        let bytes: [u8; 8] = data
-            .try_into()
-            .expect("Expected a 4 bytes slide to convert");
-
-        if is_le {
-            u64::from_le_bytes(bytes)
-        } else {
-            u64::from_be_bytes(bytes)
-        }
-    }
-
     fn from(data: &[u8]) -> Self {
         let mut ident: [u8; 16] = [0u8; 16];
         ident.copy_from_slice(&data[..0x10]);
@@ -105,19 +105,19 @@ impl ElfHeader {
         // Copied the by offsets following the spec
         Self {
             e_ident: ident,
-            e_type: Self::get_u16(is_le, &data[0x10..0x12]),
-            e_machine: Self::get_u16(is_le, &data[0x12..0x14]),
-            e_version: Self::get_u32(is_le, &data[0x14..0x18]),
-            e_entry: Self::get_u64(is_le, &data[0x18..0x20]),
-            e_phoff: Self::get_u64(is_le, &data[0x20..0x28]),
-            e_shoff: Self::get_u64(is_le, &data[0x28..0x30]),
-            e_flags: Self::get_u32(is_le, &data[0x30..0x34]),
-            e_ehsize: Self::get_u16(is_le, &data[0x34..0x36]),
-            e_phentsize: Self::get_u16(is_le, &data[0x36..0x38]),
-            e_phnum: Self::get_u16(is_le, &data[0x38..0x3A]),
-            e_shentsize: Self::get_u16(is_le, &data[0x3A..0x3C]),
-            e_shnum: Self::get_u16(is_le, &data[0x3C..0x3E]),
-            e_shstrndx: Self::get_u16(is_le, &data[0x3E..0x40]),
+            e_type: get_u16(is_le, &data[0x10..0x12]),
+            e_machine: get_u16(is_le, &data[0x12..0x14]),
+            e_version: get_u32(is_le, &data[0x14..0x18]),
+            e_entry: get_u64(is_le, &data[0x18..0x20]),
+            e_phoff: get_u64(is_le, &data[0x20..0x28]),
+            e_shoff: get_u64(is_le, &data[0x28..0x30]),
+            e_flags: get_u32(is_le, &data[0x30..0x34]),
+            e_ehsize: get_u16(is_le, &data[0x34..0x36]),
+            e_phentsize: get_u16(is_le, &data[0x36..0x38]),
+            e_phnum: get_u16(is_le, &data[0x38..0x3A]),
+            e_shentsize: get_u16(is_le, &data[0x3A..0x3C]),
+            e_shnum: get_u16(is_le, &data[0x3C..0x3E]),
+            e_shstrndx: get_u16(is_le, &data[0x3E..0x40]),
         }
     }
 
