@@ -163,11 +163,11 @@ impl ElfHeader {
         println!("Object type: {} ({:#x})", self.e_type(), self.e_type);
         println!("Size of this ELF header: {}", self.e_ehsize);
         println!("Program start offset: {}", self.e_entry);
-        println!("Size of a program header: {:#x}", self.e_phentsize);
-        println!("Offset of program headers: {:#x}", self.e_phoff);
+        println!("Size of a program header: {}", self.e_phentsize);
+        println!("Offset of program headers: {}", self.e_phoff);
         println!("Number of program headers: {}", self.e_phnum);
-        println!("Size of a section header: {:#x}", self.e_shentsize);
-        println!("Offset of section headers: {:#x}", self.e_shoff);
+        println!("Size of a section header: {}", self.e_shentsize);
+        println!("Offset of section headers: {}", self.e_shoff);
         println!("Number of section headers: {}", self.e_shnum);
         println!("ISA: {:#x}", self.e_machine);
         println!("Version: {:#x}", self.e_version);
