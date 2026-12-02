@@ -260,24 +260,50 @@ fn get_u64(is_le: bool, data: &[u8]) -> u64 {
     }
 }
 
-// FIXME: add 32bit support
-struct SectionHeader {
+#[derive(Default)]
+struct SectionHeaderInfo {
     /// An offset to a string in the .shstrtab
     sh_name: u32,
     sh_type: u32,
+    sh_link: u32,
+    sh_info: u32,
+}
+
+struct SectionHeader32 {
+    info: SectionHeaderInfo,
+    sh_flags: u32,
+    sh_addr: u32,
+    sh_offset: u32,
+    sh_size: u32,
+    sh_addralign: u32,
+    sh_entsize: u32,
+}
+
+struct SectionHeader64 {
+    info: SectionHeaderInfo,
     sh_flags: u64,
     sh_addr: u64,
     sh_offset: u64,
     sh_size: u64,
-    sh_link: u32,
-    sh_info: u32,
     sh_addralign: u64,
     sh_entsize: u64,
 }
 
+enum SectionHeader {
+    Section32(SectionHeader32),
+    Section64(SectionHeader64),
+}
+
 impl SectionHeader {
+    fn info(&self) -> &SectionHeaderInfo {
+        match self {
+            SectionHeader::Section32(hdr) => &hdr.info,
+            SectionHeader::Section64(hdr) => &hdr.info,
+        }
+    }
+
     fn sh_type(&self) -> String {
-        match self.sh_type {
+        match self.info().sh_type {
             0x0 => "Unused (SHT_NULL)".to_string(),
             0x1 => "Program data (SHT_PROGBITS)".to_string(),
             0x2 => "Symbol table (SHT_SYMTAB)".to_string(),
@@ -289,33 +315,110 @@ impl SectionHeader {
 
     /// The data gathering always uses fixed offsets because the slice argument
     /// always points to the start of a section
-    fn from(is_le: bool, data: &[u8]) -> Self {
-        Self {
+    fn from(hdr: &ElfHeader, data: &[u8]) -> Self {
+        let is_le: bool = hdr.is_little_endian();
+
+        let mut info = SectionHeaderInfo {
             sh_name: get_u32(is_le, &data[0x00..0x04]),
             sh_type: get_u32(is_le, &data[0x04..0x08]),
-            sh_flags: get_u64(is_le, &data[0x08..0x10]),
-            sh_addr: get_u64(is_le, &data[0x10..0x18]),
-            sh_offset: get_u64(is_le, &data[0x18..0x20]),
-            sh_size: get_u64(is_le, &data[0x20..0x28]),
-            sh_link: get_u32(is_le, &data[0x28..0x2C]),
-            sh_info: get_u32(is_le, &data[0x2C..0x30]),
-            sh_addralign: get_u64(is_le, &data[0x30..0x38]),
-            sh_entsize: get_u64(is_le, &data[0x38..0x40]),
+            ..Default::default()
+        };
+
+        if hdr.is_64bit() {
+            info.sh_link = get_u32(is_le, &data[0x28..0x2C]);
+            info.sh_info = get_u32(is_le, &data[0x2C..0x30]);
+        } else {
+            info.sh_link = get_u32(is_le, &data[0x18..0x1C]);
+            info.sh_info = get_u32(is_le, &data[0x1C..0x20]);
+        }
+
+        if hdr.is_64bit() {
+            SectionHeader::Section64(SectionHeader64 {
+                info: info,
+                sh_flags: get_u64(is_le, &data[0x08..0x10]),
+                sh_addr: get_u64(is_le, &data[0x10..0x18]),
+                sh_offset: get_u64(is_le, &data[0x18..0x20]),
+                sh_size: get_u64(is_le, &data[0x20..0x28]),
+                sh_addralign: get_u64(is_le, &data[0x30..0x38]),
+                sh_entsize: get_u64(is_le, &data[0x38..0x40]),
+            })
+        } else {
+            SectionHeader::Section32(SectionHeader32 {
+                info: info,
+                sh_flags: get_u32(is_le, &data[0x08..0x0C]),
+                sh_addr: get_u32(is_le, &data[0x0C..0x10]),
+                sh_offset: get_u32(is_le, &data[0x10..0x14]),
+                sh_size: get_u32(is_le, &data[0x14..0x18]),
+                sh_addralign: get_u32(is_le, &data[0x20..0x24]),
+                sh_entsize: get_u32(is_le, &data[0x24..0x28]),
+            })
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn sh_flags(&self) -> u64 {
+        match self {
+            SectionHeader::Section32(hdr) => hdr.sh_flags as u64,
+            SectionHeader::Section64(hdr) => hdr.sh_flags,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn sh_addr(&self) -> u64 {
+        match self {
+            SectionHeader::Section32(hdr) => hdr.sh_addr as u64,
+            SectionHeader::Section64(hdr) => hdr.sh_addr,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn sh_offset(&self) -> u64 {
+        match self {
+            SectionHeader::Section32(hdr) => hdr.sh_offset as u64,
+            SectionHeader::Section64(hdr) => hdr.sh_offset,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn sh_size(&self) -> u64 {
+        match self {
+            SectionHeader::Section32(hdr) => hdr.sh_size as u64,
+            SectionHeader::Section64(hdr) => hdr.sh_size,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn sh_addralign(&self) -> u64 {
+        match self {
+            SectionHeader::Section32(hdr) => hdr.sh_addralign as u64,
+            SectionHeader::Section64(hdr) => hdr.sh_addralign,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn sh_entsize(&self) -> u64 {
+        match self {
+            SectionHeader::Section32(hdr) => hdr.sh_entsize as u64,
+            SectionHeader::Section64(hdr) => hdr.sh_entsize,
         }
     }
 
     fn print_info(&self) {
         println!(
             "Section name: {:#x}, type: {}, flags: {:#x}, addr: {:#x}, offset in image: {:#x},",
-            self.sh_name,
+            self.info().sh_name,
             self.sh_type(),
-            self.sh_flags,
-            self.sh_addr,
-            self.sh_offset
+            self.sh_flags(),
+            self.sh_addr(),
+            self.sh_offset(),
         );
         println!(
             "\tsize: {}, link index: {}, info {}, addr align: {}, entsize: {}",
-            self.sh_size, self.sh_link, self.sh_info, self.sh_addralign, self.sh_entsize
+            self.sh_size(),
+            self.info().sh_link,
+            self.info().sh_info,
+            self.sh_addralign(),
+            self.sh_entsize()
         );
         println!();
     }
@@ -338,8 +441,7 @@ impl SectionHeaders {
             let start = cur_sec * hdr.info().e_shentsize;
             let end = start + hdr.info().e_shentsize;
 
-            let src_hdr =
-                SectionHeader::from(hdr.is_little_endian(), &data[start as usize..end as usize]);
+            let src_hdr = SectionHeader::from(hdr, &data[start as usize..end as usize]);
 
             if cur_sec == hdr.info().e_shstrndx {
                 sec_desc_idx = cur_sec;
