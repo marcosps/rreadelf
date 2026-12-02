@@ -293,12 +293,9 @@ fn main() -> ExitCode {
     }
 
     let file_path = &args[1];
-    let data: Vec<u8> = match fs::read(file_path) {
-        Ok(fdata) => fdata,
-        Err(_) => {
-            println!("Count not read file the ELF file {file_path}");
-            return ExitCode::FAILURE;
-        }
+    let Ok(data) = fs::read(file_path) else {
+        println!("Count not read file the ELF file {file_path}");
+        return ExitCode::FAILURE;
     };
 
     println!("Parsing file {file_path}");
