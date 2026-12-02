@@ -140,9 +140,17 @@ impl ElfHeader {
         }
     }
 
+    fn os_abi(&self) -> String {
+        match self.e_ident[7] {
+            0x00 => "System V".to_string(),
+            0x03 => "Linux".to_string(),
+            other => format!("Other ({other:#x})"),
+        }
+    }
+
     fn print_info(&self) {
         println!("ELF file: first bytes {:02x?}", &self.e_ident[0..3]);
-        println!("{}bit", if self.is_64bit() { "64" } else { "32" });
+        println!("{}bit format", if self.is_64bit() { "64" } else { "32" });
         println!(
             "{} endian",
             if self.is_little_endian() {
@@ -151,6 +159,7 @@ impl ElfHeader {
                 "big"
             }
         );
+        println!("OS ABI: {}", self.os_abi());
         println!("Object type: {} ({:#x})", self.e_type(), self.e_type);
         println!("Size of this ELF header: {}", self.e_ehsize);
         println!("Program start offset: {}", self.e_entry);
