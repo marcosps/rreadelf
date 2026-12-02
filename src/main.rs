@@ -2,10 +2,8 @@ use std::env;
 use std::fs;
 use std::process::ExitCode;
 
-// FIXME: implement a Macro or other thing in the first part of this struct,
-// so this can be used as base for other 32 and 64 structs
-// FIXME: add support for 32bit structs
-struct ElfHeader64 {
+#[derive(Default)]
+struct ElfHeaderInfo {
     /// Fields of ident contain the identification of the ELF file
     /// magic [0..3]: magic number
     /// class [4]: 32 or 64 bit
@@ -21,14 +19,6 @@ struct ElfHeader64 {
     e_machine: u16,
     /// should be set to 1, the original version of ELF
     e_version: u32,
-    /// 64bit specific. FIXME: adapt to 32bit later
-    /// entry point for process start
-    e_entry: u64,
-    /// start of the program header table
-    e_phoff: u64,
-    /// start of the section header table
-    e_shoff: u64,
-    /// agnostic code, can be used for both 32 and 64 bit
     /// depends of the target architecture
     e_flags: u32,
     /// Size of this header
@@ -43,6 +33,198 @@ struct ElfHeader64 {
     e_shnum: u16,
     /// index of the section header table entry for section names
     e_shstrndx: u16,
+}
+
+struct ElfHeader32 {
+    info: ElfHeaderInfo,
+    e_entry: u32,
+    /// start of the program header table
+    e_phoff: u32,
+    /// start of the section header table
+    e_shoff: u32,
+}
+
+struct ElfHeader64 {
+    info: ElfHeaderInfo,
+    /// entry point for process start
+    e_entry: u64,
+    /// start of the program header table
+    e_phoff: u64,
+    /// start of the section header table
+    e_shoff: u64,
+}
+
+enum ElfHeader {
+    Elf32(ElfHeader32),
+    Elf64(ElfHeader64),
+}
+
+impl ElfHeader {
+    fn ident(&self) -> &[u8; 16] {
+        match self {
+            ElfHeader::Elf32(hdr) => &hdr.info.e_ident,
+            ElfHeader::Elf64(hdr) => &hdr.info.e_ident,
+        }
+    }
+
+    fn is_valid(&self) -> bool {
+        &self.info().e_ident[0..4] == b"\x7fELF"
+    }
+
+    fn os_abi(&self) -> String {
+        match self.ident()[7] {
+            0x00 => "System V".to_string(),
+            0x03 => "Linux".to_string(),
+            other => format!("Other ({other:#x})"),
+        }
+    }
+
+    fn info(&self) -> &ElfHeaderInfo {
+        match self {
+            ElfHeader::Elf32(hdr) => &hdr.info,
+            ElfHeader::Elf64(hdr) => &hdr.info,
+        }
+    }
+
+    fn e_type(&self) -> String {
+        let _type = match self {
+            ElfHeader::Elf32(hdr) => hdr.info.e_type,
+            ElfHeader::Elf64(hdr) => hdr.info.e_type,
+        };
+
+        match _type {
+            0x00 => "ET_NONE".to_string(),
+            0x01 => "ET_REL".to_string(),
+            0x02 => "ET_EXEC".to_string(),
+            0x03 => "ET_DYN (Position-Independent Executable file)".to_string(),
+            0x04 => "ET_CORE".to_string(),
+            0xFE00..=0xFEFF => {
+                if _type == 0xff20 {
+                    "Livepatch (OS specific)".to_string()
+                } else {
+                    "ET_LOOS..ET_HIOS (OS specific)".to_string()
+                }
+            }
+            0xFF00..=0xFFFF => "ER_LOPROC..ET_HIPROC".to_string(),
+            other => format!("UNKNOWN ({other:#x})"),
+        }
+    }
+
+    fn from(data: &[u8]) -> Self {
+        let mut ident: [u8; 16] = [0u8; 16];
+        ident.copy_from_slice(&data[..0x10]);
+
+        let is_le: bool = ident[0x05] == 1;
+
+        let mut info = ElfHeaderInfo {
+            e_ident: ident,
+            e_type: get_u16(is_le, &data[0x10..0x12]),
+            e_machine: get_u16(is_le, &data[0x12..0x14]),
+            e_version: get_u32(is_le, &data[0x14..0x18]),
+            ..Default::default()
+        };
+
+        let is64 = ident[4] == 2;
+
+        if is64 == true {
+            info.e_flags = get_u32(is_le, &data[0x30..0x34]);
+            info.e_ehsize = get_u16(is_le, &data[0x34..0x36]);
+            info.e_phentsize = get_u16(is_le, &data[0x36..0x38]);
+            info.e_phnum = get_u16(is_le, &data[0x38..0x3A]);
+            info.e_shentsize = get_u16(is_le, &data[0x3A..0x3C]);
+            info.e_shnum = get_u16(is_le, &data[0x3C..0x3E]);
+            info.e_shstrndx = get_u16(is_le, &data[0x3E..0x40]);
+        } else {
+            info.e_flags = get_u32(is_le, &data[0x24..0x28]);
+            info.e_ehsize = get_u16(is_le, &data[0x28..0x2A]);
+            info.e_phentsize = get_u16(is_le, &data[0x2A..0x2C]);
+            info.e_phnum = get_u16(is_le, &data[0x2C..0x2E]);
+            info.e_shentsize = get_u16(is_le, &data[0x2E..0x30]);
+            info.e_shnum = get_u16(is_le, &data[0x30..0x32]);
+            info.e_shstrndx = get_u16(is_le, &data[0x32..0x34]);
+        }
+
+        if ident[4] == 2 {
+            ElfHeader::Elf64(ElfHeader64 {
+                info: info,
+                e_entry: get_u64(is_le, &data[0x18..0x20]),
+                e_phoff: get_u64(is_le, &data[0x20..0x28]),
+                e_shoff: get_u64(is_le, &data[0x28..0x30]),
+            })
+        } else {
+            ElfHeader::Elf32(ElfHeader32 {
+                info: info,
+                e_entry: get_u32(is_le, &data[0x18..0x1C]),
+                e_phoff: get_u32(is_le, &data[0x1C..0x20]),
+                e_shoff: get_u32(is_le, &data[0x20..0x24]),
+            })
+        }
+    }
+
+    fn is_64bit(&self) -> bool {
+        match self {
+            ElfHeader::Elf64(_) => true,
+            _ => false,
+        }
+    }
+
+    fn is_little_endian(&self) -> bool {
+        self.ident()[5] == 1
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn e_entry(&self) -> u64 {
+        match self {
+            ElfHeader::Elf32(hdr) => hdr.e_entry as u64,
+            ElfHeader::Elf64(hdr) => hdr.e_entry,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn e_phoff(&self) -> u64 {
+        match self {
+            ElfHeader::Elf32(hdr) => hdr.e_phoff as u64,
+            ElfHeader::Elf64(hdr) => hdr.e_phoff,
+        }
+    }
+
+    /// Here we return u64 for both 32 and 64 bit because it's the bigger type
+    fn e_shoff(&self) -> u64 {
+        match self {
+            ElfHeader::Elf32(hdr) => hdr.e_shoff as u64,
+            ElfHeader::Elf64(hdr) => hdr.e_shoff,
+        }
+    }
+
+    fn print_info(&self) {
+        println!("ELF file: first bytes {:02x?}", &self.ident()[0..3]);
+        println!("{}bit format", if self.is_64bit() { "64" } else { "32" });
+        println!(
+            "{} endian",
+            if self.is_little_endian() {
+                "little"
+            } else {
+                "big"
+            }
+        );
+        println!("OS ABI: {}", self.os_abi());
+        println!("Object type: {}", self.e_type());
+        println!("Size of this ELF header: {}", self.info().e_ehsize);
+        println!("Program start offset: {}", self.e_entry());
+        println!("Size of a program header: {}", self.info().e_phentsize);
+        println!("Offset of program headers: {}", self.e_phoff());
+        println!("Number of program headers: {}", self.info().e_phnum);
+        println!("Size of a section header: {}", self.info().e_shentsize);
+        println!("Offset of section headers: {}", self.e_shoff());
+        println!("Number of section headers: {}", self.info().e_shnum);
+        println!("ISA: {:#x}", self.info().e_machine);
+        println!("Version: {:#x}", self.info().e_version);
+        println!("Flags: {:#x}", self.info().e_flags);
+        println!(
+            "Section header table index entry to section names: {}",
+            self.info().e_shstrndx
+        );
+    }
 }
 
 fn get_u16(is_little_endian: bool, data: &[u8]) -> u16 {
@@ -75,107 +257,6 @@ fn get_u64(is_le: bool, data: &[u8]) -> u64 {
         u64::from_le_bytes(bytes)
     } else {
         u64::from_be_bytes(bytes)
-    }
-}
-
-impl ElfHeader64 {
-    fn is_valid(&self) -> bool {
-        self.e_ident[0] == 0x7f
-            && self.e_ident[1] == 0x45
-            && self.e_ident[2] == 0x4c
-            && self.e_ident[3] == 0x46
-    }
-
-    fn is_64bit(&self) -> bool {
-        self.e_ident[4] == 2
-    }
-
-    fn is_little_endian(&self) -> bool {
-        self.e_ident[5] == 1
-    }
-
-    fn from(data: &[u8]) -> Self {
-        let mut ident: [u8; 16] = [0u8; 16];
-        ident.copy_from_slice(&data[..0x10]);
-
-        // Checking the field in ident to verify if the binary is little endian
-        // or big endian
-        let is_le: bool = ident[0x05] == 1;
-
-        // Copied the by offsets following the spec
-        Self {
-            e_ident: ident,
-            e_type: get_u16(is_le, &data[0x10..0x12]),
-            e_machine: get_u16(is_le, &data[0x12..0x14]),
-            e_version: get_u32(is_le, &data[0x14..0x18]),
-            e_entry: get_u64(is_le, &data[0x18..0x20]),
-            e_phoff: get_u64(is_le, &data[0x20..0x28]),
-            e_shoff: get_u64(is_le, &data[0x28..0x30]),
-            e_flags: get_u32(is_le, &data[0x30..0x34]),
-            e_ehsize: get_u16(is_le, &data[0x34..0x36]),
-            e_phentsize: get_u16(is_le, &data[0x36..0x38]),
-            e_phnum: get_u16(is_le, &data[0x38..0x3A]),
-            e_shentsize: get_u16(is_le, &data[0x3A..0x3C]),
-            e_shnum: get_u16(is_le, &data[0x3C..0x3E]),
-            e_shstrndx: get_u16(is_le, &data[0x3E..0x40]),
-        }
-    }
-
-    fn e_type(&self) -> String {
-        match self.e_type {
-            0x00 => "ET_NONE".to_string(),
-            0x01 => "ET_REL".to_string(),
-            0x02 => "ET_EXEC".to_string(),
-            0x03 => "ET_DYN (Position-Independent Executable file)".to_string(),
-            0x04 => "ET_CORE".to_string(),
-            0xFE00..=0xFEFF => {
-                if self.e_type == 0xff20 {
-                    "Livepatch (OS specific)".to_string()
-                } else {
-                    "ET_LOOS..ET_HIOS (OS specific)".to_string()
-                }
-            }
-            0xFF00..=0xFFFF => "ER_LOPROC..ET_HIPROC".to_string(),
-            other => format!("UNKNOWN ({other:#x})"),
-        }
-    }
-
-    fn os_abi(&self) -> String {
-        match self.e_ident[7] {
-            0x00 => "System V".to_string(),
-            0x03 => "Linux".to_string(),
-            other => format!("Other ({other:#x})"),
-        }
-    }
-
-    fn print_info(&self) {
-        println!("ELF file: first bytes {:02x?}", &self.e_ident[0..3]);
-        println!("{}bit format", if self.is_64bit() { "64" } else { "32" });
-        println!(
-            "{} endian",
-            if self.is_little_endian() {
-                "little"
-            } else {
-                "big"
-            }
-        );
-        println!("OS ABI: {}", self.os_abi());
-        println!("Object type: {} ({:#x})", self.e_type(), self.e_type);
-        println!("Size of this ELF header: {}", self.e_ehsize);
-        println!("Program start offset: {}", self.e_entry);
-        println!("Size of a program header: {}", self.e_phentsize);
-        println!("Offset of program headers: {}", self.e_phoff);
-        println!("Number of program headers: {}", self.e_phnum);
-        println!("Size of a section header: {}", self.e_shentsize);
-        println!("Offset of section headers: {}", self.e_shoff);
-        println!("Number of section headers: {}", self.e_shnum);
-        println!("ISA: {:#x}", self.e_machine);
-        println!("Version: {:#x}", self.e_version);
-        println!("Flags: {:#x}", self.e_flags);
-        println!(
-            "Section header table index entry to section names: {}",
-            self.e_shstrndx
-        );
     }
 }
 
@@ -248,19 +329,19 @@ struct SectionHeaders {
 impl SectionHeaders {
     /// This method takes a slice to all the section headers, and calls
     /// SectionHeader::from for each section entry using the offsets
-    fn from(hdr: &ElfHeader64, data: &[u8]) -> Self {
+    fn from(hdr: &ElfHeader, data: &[u8]) -> Self {
         let mut hdrs: Vec<SectionHeader> = vec![];
         let mut cur_sec = 0;
         let mut sec_desc_idx = 0;
 
-        while cur_sec < hdr.e_shnum {
-            let start = cur_sec * hdr.e_shentsize;
-            let end = start + hdr.e_shentsize;
+        while cur_sec < hdr.info().e_shnum {
+            let start = cur_sec * hdr.info().e_shentsize;
+            let end = start + hdr.info().e_shentsize;
 
             let src_hdr =
                 SectionHeader::from(hdr.is_little_endian(), &data[start as usize..end as usize]);
 
-            if cur_sec == hdr.e_shstrndx {
+            if cur_sec == hdr.info().e_shstrndx {
                 sec_desc_idx = cur_sec;
             }
 
@@ -299,7 +380,7 @@ fn main() -> ExitCode {
     };
 
     println!("Parsing file {file_path}");
-    let header = ElfHeader64::from(&data);
+    let header = ElfHeader::from(&data);
 
     if !header.is_valid() {
         println!("This is not an ELF file");
@@ -308,10 +389,10 @@ fn main() -> ExitCode {
 
     header.print_info();
 
-    let sec_end: usize =
-        header.e_shnum as usize * header.e_shentsize as usize + header.e_shoff as usize;
+    let sec_end: usize = header.info().e_shnum as usize * header.info().e_shentsize as usize
+        + header.e_shoff() as usize;
 
-    let section_headers = SectionHeaders::from(&header, &data[header.e_shoff as usize..sec_end]);
+    let section_headers = SectionHeaders::from(&header, &data[header.e_shoff() as usize..sec_end]);
     section_headers.print_info();
 
     ExitCode::SUCCESS
