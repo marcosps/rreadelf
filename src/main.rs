@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::CStr;
 use std::fs;
 use std::process::ExitCode;
 
@@ -403,6 +404,7 @@ impl SectionHeader {
         }
     }
 
+    #[allow(dead_code)]
     fn print_info(&self) {
         println!(
             "Section name: {:#x}, type: {}, flags: {:#x}, addr: {:#x}, offset in image: {:#x},",
@@ -421,6 +423,49 @@ impl SectionHeader {
             self.sh_entsize()
         );
         println!();
+    }
+
+    fn print_info_with_name(&self, data: &[u8]) {
+        println!(
+            "{}: ({:#x}), type: {}, flags: {:#x}, addr: {:#x}, offset in image: {:#x},",
+            self.get_sh_name(data),
+            self.info().sh_name,
+            self.sh_type(),
+            self.sh_flags(),
+            self.sh_addr(),
+            self.sh_offset(),
+        );
+        println!(
+            "\tsize: {}, link index: {}, info {}, addr align: {}, entsize: {}",
+            self.sh_size(),
+            self.info().sh_link,
+            self.info().sh_info,
+            self.sh_addralign(),
+            self.sh_entsize()
+        );
+        println!();
+    }
+
+    fn get_sh_name(&self, strtab: &[u8]) -> String {
+        // Get the start position using the sh_name as offset
+        let Some(sh_offset) = strtab.get(self.info().sh_name as usize..) else {
+            return String::from("<out of bounds>");
+        };
+
+        // The names inside strtab are separated by a NUL charater, so read of
+        // charaters until NUL is reached
+        let Ok(cstr) = CStr::from_bytes_until_nul(sh_offset) else {
+            return String::from("<missing NUL>");
+        };
+
+        if cstr.count_bytes() == 0 {
+            return String::from("<empty>");
+        }
+
+        match cstr.to_str() {
+            Ok(name) => String::from(name),
+            Err(_) => String::from("Invalid name"),
+        }
     }
 }
 
@@ -457,11 +502,15 @@ impl SectionHeaders {
         }
     }
 
-    fn print_info(&self) {
+    fn print_info(&self, data: &[u8]) {
         println!("Sections headers");
 
-        for entry in &self.entries {
-            entry.print_info();
+        let strtab_sec = self.entries.get(self.sec_names_index as usize).unwrap();
+        let strdata: &[u8] = &data[strtab_sec.sh_offset() as usize..];
+
+        for (idx, entry) in self.entries.iter().enumerate() {
+            print!("[{idx}] ");
+            entry.print_info_with_name(&strdata);
         }
     }
 }
@@ -495,7 +544,7 @@ fn main() -> ExitCode {
         + header.e_shoff() as usize;
 
     let section_headers = SectionHeaders::from(&header, &data[header.e_shoff() as usize..sec_end]);
-    section_headers.print_info();
+    section_headers.print_info(&data);
 
     ExitCode::SUCCESS
 }
