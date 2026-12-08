@@ -507,7 +507,7 @@ impl SectionHeaders {
 
         for (idx, entry) in self.entries.iter().enumerate() {
             print!("[{idx}] ");
-            entry.print_info_with_name(&strdata);
+            entry.print_info_with_name(strdata);
         }
     }
 }
@@ -516,7 +516,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
 
     if args.len() == 1 {
-        println!("Usage: {} <path/to/file>", &args[0]);
+        println!("Usage: {} <path/to/file>", args[0]);
         println!("Expected a path as argument. Aborting");
         return ExitCode::FAILURE;
     }
