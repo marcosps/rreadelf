@@ -127,7 +127,7 @@ impl ElfHeader {
 
         let is64 = ident[4] == 2;
 
-        if is64 == true {
+        if is64 {
             info.e_flags = get_u32(is_le, &data[0x30..0x34]);
             info.e_ehsize = get_u16(is_le, &data[0x34..0x36]);
             info.e_phentsize = get_u16(is_le, &data[0x36..0x38]);
