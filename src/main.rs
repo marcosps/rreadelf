@@ -163,10 +163,7 @@ impl ElfHeader {
     }
 
     fn is_64bit(&self) -> bool {
-        match self {
-            ElfHeader::Elf64(_) => true,
-            _ => false,
-        }
+        matches!(self, ElfHeader::Elf64(_))
     }
 
     fn is_little_endian(&self) -> bool {
