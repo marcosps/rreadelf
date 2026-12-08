@@ -147,14 +147,14 @@ impl ElfHeader {
 
         if ident[4] == 2 {
             ElfHeader::Elf64(ElfHeader64 {
-                info: info,
+                info,
                 e_entry: get_u64(is_le, &data[0x18..0x20]),
                 e_phoff: get_u64(is_le, &data[0x20..0x28]),
                 e_shoff: get_u64(is_le, &data[0x28..0x30]),
             })
         } else {
             ElfHeader::Elf32(ElfHeader32 {
-                info: info,
+                info,
                 e_entry: get_u32(is_le, &data[0x18..0x1C]),
                 e_phoff: get_u32(is_le, &data[0x1C..0x20]),
                 e_shoff: get_u32(is_le, &data[0x20..0x24]),
@@ -335,7 +335,7 @@ impl SectionHeader {
 
         if hdr.is_64bit() {
             SectionHeader::Section64(SectionHeader64 {
-                info: info,
+                info,
                 sh_flags: get_u64(is_le, &data[0x08..0x10]),
                 sh_addr: get_u64(is_le, &data[0x10..0x18]),
                 sh_offset: get_u64(is_le, &data[0x18..0x20]),
@@ -345,7 +345,7 @@ impl SectionHeader {
             })
         } else {
             SectionHeader::Section32(SectionHeader32 {
-                info: info,
+                info,
                 sh_flags: get_u32(is_le, &data[0x08..0x0C]),
                 sh_addr: get_u32(is_le, &data[0x0C..0x10]),
                 sh_offset: get_u32(is_le, &data[0x10..0x14]),
